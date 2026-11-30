@@ -42,7 +42,14 @@ async fn health_and_json_vectorize_endpoints_work() {
     )
     .await;
     assert_eq!(studio_status, StatusCode::OK);
-    assert!(studio_body.contains("Pipeline Settings"), "{studio_body}");
+    assert!(
+        studio_body.contains("<h2>Settings</h2>"),
+        "studio page missing settings panel"
+    );
+    assert!(
+        studio_body.contains("Drop a PNG"),
+        "studio page missing drop zone"
+    );
 
     let font_res = call_app(
         &mut app,

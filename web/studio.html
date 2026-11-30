@@ -692,6 +692,7 @@
       display: flex;
       flex-direction: column;
       gap: 8px;
+      min-width: 0;
     }
 
     .stage-head {
@@ -711,14 +712,13 @@
     .viewport {
       position: relative;
       height: 420px;
+      width: 100%;
+      min-width: 0;
       border-radius: 10px;
       background: var(--elev);
       overflow: hidden;
       cursor: grab;
       touch-action: none;
-      display: flex;
-      align-items: center;
-      justify-content: center;
     }
 
     .viewport.dragging {
@@ -738,22 +738,33 @@
     }
 
     .stage-layer {
+      position: absolute;
+      left: 50%;
+      top: 50%;
       transform-origin: center center;
-      will-change: transform;
-      display: flex;
-      align-items: center;
-      justify-content: center;
       pointer-events: none;
     }
 
-    .stage-layer img,
-    .stage-layer svg {
+    #rasterLayer {
+      will-change: transform;
+    }
+
+    #rasterLayer img {
       max-width: 100%;
       max-height: 380px;
       width: auto;
       height: auto;
       display: block;
       image-rendering: pixelated;
+    }
+
+    /* Zoom changes the SVG layout size. A CSS scale would bitmap-scale the
+       painted layer, and image-rendering: pixelated would keep those pixels. */
+    #svgLayer svg {
+      display: block;
+      max-width: none;
+      max-height: none;
+      image-rendering: auto;
     }
 
     .stats-grid {
@@ -1197,10 +1208,36 @@
       return opts;
     }
 
+    function svgAttrPx(svg, attr) {
+      const raw = (svg.getAttribute(attr) || "").trim();
+      const n = parseFloat(raw);
+      const unitless = raw.replace(/px$/i, "");
+      if (Number.isFinite(n) && n > 0 && !/[a-z%]/i.test(unitless)) return n;
+      const vb = svg.viewBox && svg.viewBox.baseVal;
+      if (vb) return attr === "width" ? vb.width : vb.height;
+      return 1;
+    }
+
+    function svgDisplayBase(svg) {
+      const attrW = svgAttrPx(svg, "width") || 1;
+      const attrH = svgAttrPx(svg, "height") || 1;
+      const vp = el("svgVp");
+      const maxW = Math.max(1, vp.clientWidth);
+      const maxH = Math.max(1, vp.clientHeight);
+      const fit = Math.min(1, maxW / attrW, maxH / attrH);
+      return { w: attrW * fit, h: attrH * fit };
+    }
+
     function applyTransform() {
-      const t = `translate(${state.tx.toFixed(1)}px, ${state.ty.toFixed(1)}px) scale(${state.scale.toFixed(3)})`;
-      el("rasterLayer").style.transform = t;
-      el("svgLayer").style.transform = t;
+      const pan = `translate(${state.tx.toFixed(1)}px, ${state.ty.toFixed(1)}px) translate(-50%, -50%)`;
+      el("rasterLayer").style.transform = `${pan} scale(${state.scale.toFixed(3)})`;
+      const svg = el("svgLayer").querySelector("svg");
+      if (svg) {
+        const base = svgDisplayBase(svg);
+        svg.style.width = (base.w * state.scale).toFixed(2) + "px";
+        svg.style.height = (base.h * state.scale).toFixed(2) + "px";
+      }
+      el("svgLayer").style.transform = pan;
       el("zoomLbl").textContent = Math.round(state.scale * 100) + "%";
     }
 
@@ -1256,6 +1293,7 @@
         const doc = data.document;
         state.lastSvg = doc.svg;
         el("svgLayer").innerHTML = doc.svg;
+        applyTransform();
         el("svgDims").textContent = `${doc.width}×${doc.height} (${doc.viewbox})`;
 
         const segs = doc.layers.reduce(
@@ -1479,6 +1517,7 @@
 
     bindViewport(el("rasterVp"));
     bindViewport(el("svgVp"));
+    window.addEventListener("resize", applyTransform);
     syncThemeBtn();
     checkHealth();
   </script>
